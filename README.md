@@ -9,6 +9,10 @@
 
 将你个人合法持有的本地加密音乐（网易云 `.ncm`、QQ 音乐 `.qmc*`/内嵌密钥 `.mflac`/`.mgg`/老 `.tm*`、酷狗 `.kgm`/`.vpr`、酷我 `.kwm`、虾米 `.xm`）及普通无损音频，在本地安全解密并转换为通用 **MP3（320k / 256k / 192k）** 或保留原始无损格式。
 
+<p align="center">
+  <img src="docs/screenshot.png" alt="Safe Music Converter 桌面界面预览" width="820">
+</p>
+
 ---
 
 ## 安全设计基线（可逐行审计）
