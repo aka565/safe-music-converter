@@ -87,9 +87,8 @@ class SafeMusicConverterApp:
     def __init__(self, root: tk.Tk, initial_inputs: Sequence[Path] | None = None) -> None:
         self.root = root
         self.root.title(f"安全音乐转换器 v{__version__} · 本地纯离线全格式版")
-        self.root.geometry("940x730")
-        self.root.minsize(820, 640)
         self.root.configure(bg=_BG_CANVAS)
+        self._dpi_scale = self._detect_dpi_scale()
 
         self._inputs: list[Path] = []
         self._last_output_dirs: list[Path] = []
@@ -118,6 +117,7 @@ class SafeMusicConverterApp:
         self._setup_style()
         self._build_ui()
         self._check_ffmpeg_status()
+        self._apply_responsive_geometry()
         self._drop_enabled = enable_window_file_drop(self.root, self._on_files_dropped)
 
         if self._drop_enabled:
@@ -130,6 +130,38 @@ class SafeMusicConverterApp:
             self._add_paths(initial_inputs)
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def _detect_dpi_scale(self) -> float:
+        try:
+            dpi = float(self.root.winfo_fpixels("1i"))
+            if dpi > 0:
+                return max(1.0, min(dpi / 96.0, 2.5))
+        except Exception:
+            pass
+        return 1.0
+
+    def _px(self, logical_px: float) -> int:
+        return max(1, int(round(logical_px * self._dpi_scale)))
+
+    def _apply_responsive_geometry(self) -> None:
+        self.root.update_idletasks()
+        sw = max(self.root.winfo_screenwidth(), 800)
+        sh = max(self.root.winfo_screenheight(), 600)
+        req_w = self.root.winfo_reqwidth()
+        req_h = self.root.winfo_reqheight()
+
+        max_w = int(sw * 0.88)
+        max_h = int(sh * 0.86)
+        win_w = min(max(self._px(880), req_w + self._px(20)), max_w)
+        win_h = min(max(self._px(680), req_h + self._px(14)), max_h)
+
+        min_w = min(max(self._px(760), req_w), max_w)
+        min_h = min(max(self._px(560), int(req_h * 0.82)), max_h)
+
+        pos_x = max(0, (sw - win_w) // 2)
+        pos_y = max(0, (sh - win_h) // 2 - self._px(18))
+        self.root.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
+        self.root.minsize(min_w, min_h)
 
     def _apply_window_icon(self) -> None:
         ico = _resolve_asset_path("assets/app.ico")
@@ -153,12 +185,19 @@ class SafeMusicConverterApp:
         style.configure("Muted.TLabel", background=_BG_CARD, foreground=_TEXT_MUTED, font=("Microsoft YaHei UI", 8))
         style.configure("Card.TRadiobutton", background=_BG_CARD, foreground=_TEXT_PRIMARY)
         style.configure("Card.TCheckbutton", background=_BG_CARD, foreground=_TEXT_PRIMARY)
+        style.configure("TCombobox", fieldbackground="#FFFFFF", background="#F1F5F9", foreground=_TEXT_PRIMARY)
+        style.map(
+            "TCombobox",
+            fieldbackground=[("readonly", "#FFFFFF"), ("disabled", "#F8FAFC")],
+            selectbackground=[("readonly", "#FFFFFF")],
+            selectforeground=[("readonly", _TEXT_PRIMARY)],
+        )
         style.configure(
             "Secondary.TButton",
             background="#F1F5F9",
             foreground=_TEXT_PRIMARY,
             bordercolor="#CBD5E1",
-            padding=(10, 5),
+            padding=(8, 4),
         )
         style.map(
             "Secondary.TButton",
@@ -172,14 +211,14 @@ class SafeMusicConverterApp:
             bordercolor="#E2E8F0",
             lightcolor=_ACCENT_BLUE,
             darkcolor=_ACCENT_BLUE,
-            thickness=10,
+            thickness=self._px(8),
         )
         style.configure(
             "Queue.Treeview",
             background="#FFFFFF",
             fieldbackground="#FFFFFF",
             foreground=_TEXT_PRIMARY,
-            rowheight=26,
+            rowheight=self._px(24),
             borderwidth=0,
         )
         style.configure(
@@ -197,7 +236,7 @@ class SafeMusicConverterApp:
 
     def _make_card(self, parent: tk.Widget) -> tk.Frame:
         border = tk.Frame(parent, bg=_BORDER_CARD, bd=0, highlightthickness=0)
-        inner = tk.Frame(border, bg=_BG_CARD, padx=12, pady=10)
+        inner = tk.Frame(border, bg=_BG_CARD, padx=self._px(10), pady=self._px(7))
         inner.pack(fill=tk.BOTH, expand=True, padx=1, pady=1)
         border._inner = inner  # type: ignore[attr-defined]
         return border
@@ -206,18 +245,20 @@ class SafeMusicConverterApp:
         # ------------------------------------------------------------------
         # Top midnight-blue hero header
         # ------------------------------------------------------------------
-        hero = tk.Frame(self.root, bg=_BG_HEADER, padx=18, pady=12)
+        hero = tk.Frame(self.root, bg=_BG_HEADER, padx=self._px(14), pady=self._px(9))
         hero.pack(fill=tk.X)
+        hero.grid_columnconfigure(0, weight=1)
+        hero.grid_columnconfigure(1, weight=0)
 
         left_hero = tk.Frame(hero, bg=_BG_HEADER)
-        left_hero.pack(side=tk.LEFT, fill=tk.Y)
+        left_hero.grid(row=0, column=0, sticky=tk.W, padx=(0, self._px(12)))
 
         logo_path = _resolve_asset_path("assets/app_42.png")
         if logo_path.is_file():
             try:
                 self._header_logo = tk.PhotoImage(file=str(logo_path))
                 tk.Label(left_hero, image=self._header_logo, bg=_BG_HEADER).pack(
-                    side=tk.LEFT, padx=(0, 12)
+                    side=tk.LEFT, padx=(0, self._px(10))
                 )
             except Exception:
                 pass
@@ -229,18 +270,18 @@ class SafeMusicConverterApp:
             text=f"安全音乐转换器  v{__version__}",
             bg=_BG_HEADER,
             fg="#FFFFFF",
-            font=("Microsoft YaHei UI", 13, "bold"),
+            font=("Microsoft YaHei UI", 12, "bold"),
         ).pack(anchor=tk.W)
         tk.Label(
             title_box,
-            text="网易云 NCM · QQ音乐 QMC/MFLAC/TM · 酷狗 KGM/VPR · 酷我 KWM · 虾米 XM · 普通无损",
+            text="支持 NCM · QMC/MFLAC · KGM/VPR · KWM · XM · 普通无损",
             bg=_BG_HEADER,
             fg="#B8C7E0",
             font=("Microsoft YaHei UI", 8),
-        ).pack(anchor=tk.W, pady=(2, 0))
+        ).pack(anchor=tk.W, pady=(self._px(2), 0))
 
         right_hero = tk.Frame(hero, bg=_BG_HEADER)
-        right_hero.pack(side=tk.RIGHT)
+        right_hero.grid(row=0, column=1, sticky=tk.E)
 
         badges_row = tk.Frame(right_hero, bg=_BG_HEADER)
         badges_row.pack(anchor=tk.E)
@@ -250,17 +291,17 @@ class SafeMusicConverterApp:
             bg="#143D33",
             fg="#4ADE80",
             font=("Microsoft YaHei UI", 8, "bold"),
-            padx=6,
-            pady=2,
-        ).pack(side=tk.LEFT, padx=(0, 6))
+            padx=self._px(5),
+            pady=self._px(2),
+        ).pack(side=tk.LEFT, padx=(0, self._px(6)))
         tk.Label(
             badges_row,
             text=" ● 源文件只读不删 ",
             bg="#1D3561",
             fg="#93C5FD",
             font=("Microsoft YaHei UI", 8, "bold"),
-            padx=6,
-            pady=2,
+            padx=self._px(5),
+            pady=self._px(2),
         ).pack(side=tk.LEFT)
 
         self._ffmpeg_label = tk.Label(
@@ -270,34 +311,43 @@ class SafeMusicConverterApp:
             fg="#CBD5E1",
             font=("Microsoft YaHei UI", 8),
         )
-        self._ffmpeg_label.pack(anchor=tk.E, pady=(5, 0))
+        self._ffmpeg_label.pack(anchor=tk.E, pady=(self._px(4), 0))
 
         # ------------------------------------------------------------------
-        # Main content body
+        # Main content body (grid ensures log card is never pushed off-screen)
         # ------------------------------------------------------------------
-        body = tk.Frame(self.root, bg=_BG_CANVAS, padx=14, pady=12)
+        body = tk.Frame(self.root, bg=_BG_CANVAS, padx=self._px(12), pady=self._px(9))
         body.pack(fill=tk.BOTH, expand=True)
+        body.grid_columnconfigure(0, weight=1)
+        body.grid_rowconfigure(0, weight=4)
+        body.grid_rowconfigure(1, weight=0)
+        body.grid_rowconfigure(2, weight=0)
+        body.grid_rowconfigure(3, weight=5)
+
+        card_gap = self._px(8)
 
         # Card 1: Input queue + drag-drop zone
         card1_wrap = self._make_card(body)
-        card1_wrap.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+        card1_wrap.grid(row=0, column=0, sticky=tk.NSEW, pady=(0, card_gap))
         c1 = card1_wrap._inner  # type: ignore[attr-defined]
 
         c1_top = tk.Frame(c1, bg=_BG_CARD)
-        c1_top.pack(fill=tk.X, pady=(0, 8))
+        c1_top.pack(fill=tk.X, pady=(0, self._px(6)))
         ttk.Label(c1_top, text="1. 待转换队列", style="CardTitle.TLabel").pack(side=tk.LEFT)
 
         self._btn_clear = ttk.Button(c1_top, text="清空", style="Secondary.TButton", command=self._clear_inputs)
         self._btn_clear.pack(side=tk.RIGHT)
         self._btn_remove = ttk.Button(c1_top, text="移除选中", style="Secondary.TButton", command=self._remove_selected)
-        self._btn_remove.pack(side=tk.RIGHT, padx=(0, 6))
+        self._btn_remove.pack(side=tk.RIGHT, padx=(0, self._px(5)))
         self._btn_add_dir = ttk.Button(c1_top, text="+ 添加文件夹", style="Secondary.TButton", command=self._choose_folder)
-        self._btn_add_dir.pack(side=tk.RIGHT, padx=(0, 6))
+        self._btn_add_dir.pack(side=tk.RIGHT, padx=(0, self._px(5)))
         self._btn_add_files = ttk.Button(c1_top, text="+ 添加文件", style="Secondary.TButton", command=self._choose_files)
-        self._btn_add_files.pack(side=tk.RIGHT, padx=(0, 6))
+        self._btn_add_files.pack(side=tk.RIGHT, padx=(0, self._px(5)))
 
-        drop_hint = tk.Frame(c1, bg=_BG_DROP, highlightbackground=_BORDER_DROP, highlightthickness=1, padx=10, pady=5)
-        drop_hint.pack(fill=tk.X, pady=(0, 8))
+        drop_hint = tk.Frame(
+            c1, bg=_BG_DROP, highlightbackground=_BORDER_DROP, highlightthickness=1, padx=self._px(8), pady=self._px(4)
+        )
+        drop_hint.pack(fill=tk.X, pady=(0, self._px(6)))
         tk.Label(
             drop_hint,
             text="直接把加密歌曲文件、无损音频或整个歌单文件夹拖拽到窗口任意位置即可导入",
@@ -316,15 +366,15 @@ class SafeMusicConverterApp:
             columns=("kind", "count", "path"),
             show="headings",
             selectmode="extended",
-            height=5,
+            height=4,
             style="Queue.Treeview",
         )
         self._tree.heading("kind", text="类型")
         self._tree.heading("count", text="识别曲目")
         self._tree.heading("path", text="文件 / 文件夹路径")
-        self._tree.column("kind", width=72, minwidth=64, stretch=False, anchor=tk.CENTER)
-        self._tree.column("count", width=110, minwidth=90, stretch=False, anchor=tk.CENTER)
-        self._tree.column("path", width=600, minwidth=280, stretch=True, anchor=tk.W)
+        self._tree.column("kind", width=self._px(68), minwidth=self._px(58), stretch=False, anchor=tk.CENTER)
+        self._tree.column("count", width=self._px(108), minwidth=self._px(86), stretch=False, anchor=tk.CENTER)
+        self._tree.column("path", width=self._px(520), minwidth=self._px(240), stretch=True, anchor=tk.W)
 
         t_scroll = ttk.Scrollbar(tree_inner, orient=tk.VERTICAL, command=self._tree.yview)
         self._tree.configure(yscrollcommand=t_scroll.set)
@@ -337,18 +387,20 @@ class SafeMusicConverterApp:
             bg=_BG_CARD,
             fg=_TEXT_MUTED,
             font=("Microsoft YaHei UI", 8),
-        ).pack(anchor=tk.W, pady=(6, 0))
+        ).pack(anchor=tk.W, pady=(self._px(5), 0))
 
-        # Card 2: Output rules
+        # Card 2: Output rules (DPI-safe multi-row layout, zero right-edge clipping)
         card2_wrap = self._make_card(body)
-        card2_wrap.pack(fill=tk.X, pady=(0, 10))
+        card2_wrap.grid(row=1, column=0, sticky=tk.EW, pady=(0, card_gap))
         c2 = card2_wrap._inner  # type: ignore[attr-defined]
 
-        ttk.Label(c2, text="2. 输出与转码规则", style="CardTitle.TLabel").pack(anchor=tk.W, pady=(0, 6))
+        ttk.Label(c2, text="2. 输出与转码规则", style="CardTitle.TLabel").pack(anchor=tk.W, pady=(0, self._px(5)))
+
+        row_gap = self._px(5)
 
         row_mode = tk.Frame(c2, bg=_BG_CARD)
-        row_mode.pack(fill=tk.X, pady=(0, 6))
-        tk.Label(row_mode, text="输出格式：", bg=_BG_CARD, fg=_TEXT_PRIMARY).pack(side=tk.LEFT)
+        row_mode.pack(fill=tk.X, pady=(0, row_gap))
+        tk.Label(row_mode, text="输出格式：", bg=_BG_CARD, fg=_TEXT_PRIMARY, width=10, anchor=tk.W).pack(side=tk.LEFT)
         ttk.Radiobutton(
             row_mode,
             text="统一输出 MP3（原 MP3 无损直出）",
@@ -356,7 +408,7 @@ class SafeMusicConverterApp:
             value="mp3",
             style="Card.TRadiobutton",
             command=self._on_mode_changed,
-        ).pack(side=tk.LEFT, padx=(4, 14))
+        ).pack(side=tk.LEFT, padx=(0, self._px(14)))
         ttk.Radiobutton(
             row_mode,
             text="保留原始无损格式（FLAC / OGG / WAV / MP3）",
@@ -364,25 +416,33 @@ class SafeMusicConverterApp:
             value="original",
             style="Card.TRadiobutton",
             command=self._on_mode_changed,
-        ).pack(side=tk.LEFT, padx=(0, 18))
+        ).pack(side=tk.LEFT)
 
-        tk.Label(row_mode, text="MP3 码率：", bg=_BG_CARD, fg=_TEXT_PRIMARY).pack(side=tk.LEFT)
+        row_rate = tk.Frame(c2, bg=_BG_CARD)
+        row_rate.pack(fill=tk.X, pady=(0, row_gap))
+        tk.Label(row_rate, text="MP3 码率：", bg=_BG_CARD, fg=_TEXT_PRIMARY, width=10, anchor=tk.W).pack(side=tk.LEFT)
         self._bitrate_combo = ttk.Combobox(
-            row_mode,
+            row_rate,
             textvariable=self._bitrate_var,
             values=("320k", "256k", "192k"),
-            width=7,
+            width=8,
             state="readonly",
         )
-        self._bitrate_combo.pack(side=tk.LEFT, padx=(4, 0))
+        self._bitrate_combo.pack(side=tk.LEFT, padx=(0, self._px(18)))
+        ttk.Checkbutton(
+            row_rate,
+            text="覆盖同名已存在文件（默认跳过）",
+            variable=self._overwrite_var,
+            style="Card.TCheckbutton",
+        ).pack(side=tk.LEFT)
 
         row_out = tk.Frame(c2, bg=_BG_CARD)
-        row_out.pack(fill=tk.X, pady=(0, 6))
-        tk.Label(row_out, text="输出目录：", bg=_BG_CARD, fg=_TEXT_PRIMARY).pack(side=tk.LEFT)
+        row_out.pack(fill=tk.X, pady=(0, row_gap))
+        tk.Label(row_out, text="输出目录：", bg=_BG_CARD, fg=_TEXT_PRIMARY, width=10, anchor=tk.W).pack(side=tk.LEFT)
         self._out_entry = ttk.Entry(row_out, textvariable=self._output_dir_var)
-        self._out_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 6))
+        self._out_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, self._px(6)))
         ttk.Button(row_out, text="选择目录...", style="Secondary.TButton", command=self._choose_output_dir).pack(
-            side=tk.LEFT, padx=(0, 6)
+            side=tk.LEFT, padx=(0, self._px(6))
         )
         ttk.Button(
             row_out,
@@ -395,25 +455,19 @@ class SafeMusicConverterApp:
         row_opts.pack(fill=tk.X)
         ttk.Checkbutton(
             row_opts,
-            text="扫描文件夹时顺带转换普通音频 (FLAC / WAV / OGG / M4A / APE / WMA)",
+            text="扫描文件夹时顺带转换普通音频（FLAC / WAV / OGG / M4A / APE / WMA）",
             variable=self._include_plain_var,
             style="Card.TCheckbutton",
             command=self._refresh_queue_view,
         ).pack(side=tk.LEFT)
-        ttk.Checkbutton(
-            row_opts,
-            text="覆盖同名已存在文件（默认跳过）",
-            variable=self._overwrite_var,
-            style="Card.TCheckbutton",
-        ).pack(side=tk.RIGHT)
 
         # Action & progress bar strip
         act_card_wrap = self._make_card(body)
-        act_card_wrap.pack(fill=tk.X, pady=(0, 10))
+        act_card_wrap.grid(row=2, column=0, sticky=tk.EW, pady=(0, card_gap))
         act_inner = act_card_wrap._inner  # type: ignore[attr-defined]
 
         act_top = tk.Frame(act_inner, bg=_BG_CARD)
-        act_top.pack(fill=tk.X, pady=(0, 8))
+        act_top.pack(fill=tk.X, pady=(0, self._px(6)))
 
         self._btn_start = tk.Button(
             act_top,
@@ -426,16 +480,16 @@ class SafeMusicConverterApp:
             relief=tk.FLAT,
             cursor="hand2",
             font=("Microsoft YaHei UI", 9, "bold"),
-            padx=12,
-            pady=5,
+            padx=self._px(10),
+            pady=self._px(4),
             command=self._start_conversion,
         )
-        self._btn_start.pack(side=tk.LEFT, padx=(0, 8))
+        self._btn_start.pack(side=tk.LEFT, padx=(0, self._px(6)))
 
         self._btn_cancel = ttk.Button(
             act_top, text="停止", style="Secondary.TButton", command=self._cancel_conversion, state=tk.DISABLED
         )
-        self._btn_cancel.pack(side=tk.LEFT, padx=(0, 8))
+        self._btn_cancel.pack(side=tk.LEFT, padx=(0, self._px(6)))
 
         self._btn_open_out = ttk.Button(
             act_top, text="打开输出目录", style="Secondary.TButton", command=self._open_output_dir, state=tk.DISABLED
@@ -445,15 +499,33 @@ class SafeMusicConverterApp:
         stats_box = tk.Frame(act_top, bg=_BG_CARD)
         stats_box.pack(side=tk.RIGHT)
         self._lbl_ok = tk.Label(
-            stats_box, text="成功 0", bg="#ECFDF5", fg=_COLOR_OK, font=("Microsoft YaHei UI", 9, "bold"), padx=8, pady=3
+            stats_box,
+            text="成功 0",
+            bg="#ECFDF5",
+            fg=_COLOR_OK,
+            font=("Microsoft YaHei UI", 9, "bold"),
+            padx=self._px(7),
+            pady=self._px(2),
         )
-        self._lbl_ok.pack(side=tk.LEFT, padx=(0, 6))
+        self._lbl_ok.pack(side=tk.LEFT, padx=(0, self._px(5)))
         self._lbl_skip = tk.Label(
-            stats_box, text="跳过 0", bg="#F1F5F9", fg=_COLOR_SKIP, font=("Microsoft YaHei UI", 9, "bold"), padx=8, pady=3
+            stats_box,
+            text="跳过 0",
+            bg="#F1F5F9",
+            fg=_COLOR_SKIP,
+            font=("Microsoft YaHei UI", 9, "bold"),
+            padx=self._px(7),
+            pady=self._px(2),
         )
-        self._lbl_skip.pack(side=tk.LEFT, padx=(0, 6))
+        self._lbl_skip.pack(side=tk.LEFT, padx=(0, self._px(5)))
         self._lbl_fail = tk.Label(
-            stats_box, text="失败 0", bg="#FEF2F2", fg=_COLOR_FAIL, font=("Microsoft YaHei UI", 9, "bold"), padx=8, pady=3
+            stats_box,
+            text="失败 0",
+            bg="#FEF2F2",
+            fg=_COLOR_FAIL,
+            font=("Microsoft YaHei UI", 9, "bold"),
+            padx=self._px(7),
+            pady=self._px(2),
         )
         self._lbl_fail.pack(side=tk.LEFT)
 
@@ -462,7 +534,7 @@ class SafeMusicConverterApp:
         self._progress = ttk.Progressbar(
             prog_row, mode="determinate", maximum=100, style="Modern.Horizontal.TProgressbar"
         )
-        self._progress.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 10))
+        self._progress.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, self._px(8)))
         tk.Label(
             prog_row,
             textvariable=self._progress_var,
@@ -473,11 +545,11 @@ class SafeMusicConverterApp:
 
         # Card 3: Smart filterable log viewer
         card3_wrap = self._make_card(body)
-        card3_wrap.pack(fill=tk.BOTH, expand=True)
+        card3_wrap.grid(row=3, column=0, sticky=tk.NSEW)
         c3 = card3_wrap._inner  # type: ignore[attr-defined]
 
         log_top = tk.Frame(c3, bg=_BG_CARD)
-        log_top.pack(fill=tk.X, pady=(0, 6))
+        log_top.pack(fill=tk.X, pady=(0, self._px(5)))
         ttk.Label(log_top, text="3. 转换日志", style="CardTitle.TLabel").pack(side=tk.LEFT)
 
         ttk.Button(log_top, text="清空日志", style="Secondary.TButton", command=self._clear_logs).pack(
@@ -497,11 +569,11 @@ class SafeMusicConverterApp:
                 relief=tk.FLAT,
                 cursor="hand2",
                 font=("Microsoft YaHei UI", 8),
-                padx=8,
-                pady=2,
+                padx=self._px(7),
+                pady=self._px(2),
                 command=lambda k=key: self._set_log_filter(k),
             )
-            btn.pack(side=tk.RIGHT, padx=(0, 5))
+            btn.pack(side=tk.RIGHT, padx=(0, self._px(5)))
             self._filter_buttons[key] = btn
         self._refresh_filter_buttons()
 
@@ -512,12 +584,12 @@ class SafeMusicConverterApp:
 
         self._log_text = tk.Text(
             log_inner,
-            height=9,
+            height=7,
             state=tk.DISABLED,
             wrap=tk.WORD,
             bd=0,
-            padx=8,
-            pady=6,
+            padx=self._px(7),
+            pady=self._px(5),
             bg="#FFFFFF",
             fg=_TEXT_PRIMARY,
             font=("Consolas", 9),
@@ -538,7 +610,7 @@ class SafeMusicConverterApp:
     def _check_ffmpeg_status(self) -> None:
         try:
             ff = find_ffmpeg()
-            self._ffmpeg_label.configure(text=f"本地 ffmpeg 就绪：{ff}", fg="#A7F3D0")
+            self._ffmpeg_label.configure(text=f"本地 ffmpeg 已就绪 ({Path(ff).name})", fg="#A7F3D0")
         except TranscodeError as exc:
             self._ffmpeg_label.configure(text=f"未检测到 ffmpeg：{exc}", fg="#FCA5A5")
 
