@@ -69,7 +69,19 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _configure_console_io() -> None:
+    """Ensure UTF-8 safe console output on non-UTF-8 Windows locales (e.g. cp1252)."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    _configure_console_io()
     parser = build_parser()
     args = parser.parse_args(argv)
 
